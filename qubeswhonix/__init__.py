@@ -175,6 +175,20 @@ class QubesWhonixExtension(qubes.ext.Extension):
         if not default_dispvm.features.check_with_template("whonix-ws", None):
             vm.default_dispvm = None
 
+    @staticmethod
+    def set_anon_timezone(vm):
+        """Do not expose dom0's timezone to Whonix qubes"""
+        if not isinstance(vm, qubes.vm.LocalVM):
+            return
+        # Set it only where there is no template. Template-based qubes
+        # inherit it and lose it when switched to a non-Whonix template.
+        if hasattr(vm, "template"):
+            return
+        if vm.features.check_with_template("kicksecure", None):
+            return
+        if "anon-timezone" not in vm.features:
+            vm.features["anon-timezone"] = True
+
     def apply_tags_and_features(self, vm):
         """Apply the appropriate tags and features to Whonix-Gateway and
         Whonix-Workstation VMs."""
@@ -187,6 +201,7 @@ class QubesWhonixExtension(qubes.ext.Extension):
         if vm.features.check_with_template("whonix-gw", None):
             vm.tags.add("anon-gateway")
             vm.tags.add("sdwdate-gui-server")
+            self.set_anon_timezone(vm)
         else:
             vm.tags.discard("anon-gateway")
             vm.tags.discard("sdwdate-gui-server")
@@ -194,6 +209,7 @@ class QubesWhonixExtension(qubes.ext.Extension):
         if vm.features.check_with_template("whonix-ws", None):
             vm.tags.add("anon-vm")
             vm.tags.add("sdwdate-gui-client")
+            self.set_anon_timezone(vm)
             if "gui-events-max-delay" not in vm.features:
                 vm.features["gui-events-max-delay"] = 100
         else:
@@ -233,6 +249,7 @@ class QubesWhonixExtension(qubes.ext.Extension):
         # pylint: disable=unused-argument,too-many-positional-arguments
         if not value:
             return
+        self.set_anon_timezone(vm)
         self.set_ws_netvm(vm.app, vm)
         self.set_ws_dispvm(vm.app, vm)
 
@@ -251,6 +268,7 @@ class QubesWhonixExtension(qubes.ext.Extension):
         # pylint: disable=unused-argument,too-many-positional-arguments
         if not value:
             return
+        self.set_anon_timezone(vm)
         self.set_gw_dispvm(vm.app, vm)
 
     @qubes.ext.handler("features-request")
