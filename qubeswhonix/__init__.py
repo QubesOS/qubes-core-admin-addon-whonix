@@ -284,4 +284,6 @@ class QubesWhonixExtension(qubes.ext.Extension):
         # pylint: disable=too-many-function-args
         # pylint: disable=too-many-positional-arguments,unused-argument
         """Add tags to AppVMs that become based upon Whonix."""
+        if event == "property-set:template" and not vm.is_halted():
+            return
         self.apply_tags_and_features(vm)
