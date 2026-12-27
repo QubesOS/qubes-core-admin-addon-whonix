@@ -20,14 +20,56 @@
 
 """qubes-core-admin extension for handling Whonix related settings"""
 
+import qubes.exc
 import qubes.ext
 import qubes.vm
+import qubes.vm.adminvm
 import qubes.vm.qubesvm
 import qubes.vm.templatevm
+
+PROTECTED_TAGS = frozenset(
+    (
+        "anon-gateway",
+        "sdwdate-gui-server",
+        "anon-vm",
+        "sdwdate-gui-client",
+        "whonix-updatevm",
+    )
+)
+
+PROTECTED_FEATURES = frozenset(("whonix-gw", "whonix-ws"))
 
 
 class QubesWhonixExtension(qubes.ext.Extension):
     """qubes-core-admin extension for handling Whonix related settings"""
+
+    @qubes.ext.handler(
+        "admin-permission:admin.vm.tag.Set",
+        "admin-permission:admin.vm.tag.Remove",
+    )
+    def on_tag_set_or_remove(self, vm, event, arg, **kwargs):
+        """Forbid changing Whonix policy identity tags for non-AdminVM"""
+        # pylint: disable=unused-argument
+        if arg in PROTECTED_TAGS and not isinstance(
+            vm, qubes.vm.adminvm.AdminVM
+        ):
+            raise qubes.exc.PermissionDenied(
+                f"changing this tag is prohibited by {__name__}"
+            )
+
+    @qubes.ext.handler(
+        "admin-permission:admin.vm.feature.Set",
+        "admin-permission:admin.vm.feature.Remove",
+    )
+    def on_feature_set_or_remove(self, vm, event, arg, **kwargs):
+        """Forbid changing Whonix template features for non-AdminVM"""
+        # pylint: disable=unused-argument
+        if arg in PROTECTED_FEATURES and not isinstance(
+            vm, qubes.vm.adminvm.AdminVM
+        ):
+            raise qubes.exc.PermissionDenied(
+                f"changing this feature is prohibited by {__name__}"
+            )
 
     @staticmethod
     def set_ws_netvm(app, vm):
@@ -132,6 +174,7 @@ class QubesWhonixExtension(qubes.ext.Extension):
             template_default_dispvm = getattr(template, "default_dispvm", None)
             if (
                 template_default_dispvm
+                and template.features.get("whonix-ws", None)
                 and not template_default_dispvm.features.check_with_template(
                     "whonix-ws"
                 )
@@ -260,10 +303,26 @@ class QubesWhonixExtension(qubes.ext.Extension):
         #  that info on its own
         if not isinstance(vm, qubes.vm.templatevm.TemplateVM):
             return
-        if "whonix-gw" in untrusted_features:
+        if "created-by-dom0" not in vm.tags:
+            return
+        if any(
+            tag == "backup-restore-in-progress"
+            or tag.startswith("restored-from-backup-")
+            for tag in vm.tags
+        ):
+            return
+        # Accept Whonix features only while qubes.PostInstall is importing a
+        # dom0-created template.  The qrexec feature is already set by then
+        # (qvm-template-postprocess), so check the features PostInstall adds.
+        if any(
+            feature in vm.features
+            for feature in ("os-distribution", "qubes-agent-version", "vmexec")
+        ):
+            return
+        if untrusted_features.get("whonix-gw") == "1":
             vm.features["whonix-gw"] = True
             vm.tags.add("whonix-updatevm")
-        if "whonix-ws" in untrusted_features:
+        if untrusted_features.get("whonix-ws") == "1":
             vm.features["whonix-ws"] = True
             vm.tags.add("whonix-updatevm")
 
